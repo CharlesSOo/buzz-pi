@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { delimiter, dirname, extname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createInterface } from "node:readline";
+import { setTimeout as sleep } from "node:timers/promises";
 import { spawn, type ChildProcess } from "node:child_process";
 import { registerSessionResourceCleanup } from "@earendil-works/pi-ai";
 import { TurnRelay } from "./turn-relay.ts";
@@ -892,6 +893,27 @@ export function rewriteInitialRequest(
 const CLAUDE_PROCESS_MAX_AGE_MS = 5 * 60 * 1_000;
 const MAX_CACHED_CLAUDE_PROCESSES = 2;
 
+// buzz-pi: wait out network outages instead of failing the turn.
+/** Node error codes that mean the network or DNS is down, not that Anthropic refused the request. */
+const NETWORK_DOWN_CODES = new Set([
+  "ENOTFOUND",
+  "EAI_AGAIN",
+  "ECONNREFUSED",
+  "ECONNRESET",
+  "ECONNABORTED",
+  "EPIPE",
+  "ETIMEDOUT",
+  "ENETDOWN",
+  "ENETUNREACH",
+  "ENETRESET",
+  "EHOSTDOWN",
+  "EHOSTUNREACH",
+]);
+const NETWORK_RETRY_MAX_DELAY_MS = 30_000;
+
+/** Anthropic was unreachable, so nothing was sent to Pi or charged: safe to run again. */
+class UpstreamUnreachableError extends Error {}
+
 interface ClaudeLaunchPlan {
   env: Record<string, string>;
   fingerprint: string;
@@ -1216,7 +1238,9 @@ class ClaudeProcess {
           }
           if (this.relay.status === undefined && this.relay.upstreamFailed) {
             // The connection to Anthropic failed before any response status.
-            throw new Error(`Claude Code upstream connection lost before a response (${detail})`);
+            const message = `Claude Code upstream connection lost before a response (${detail})`;
+            if (NETWORK_DOWN_CODES.has(this.relay.upstreamFailureCode ?? "")) throw new UpstreamUnreachableError(message);
+            throw new Error(message);
           }
           if (this.relay.status !== undefined && this.relay.status >= 500) {
             // 5xx such as 529 (overloaded) are transient regardless of the body.
@@ -1406,7 +1430,23 @@ registerSessionResourceCleanup((sessionId) => {
   void closeClaudeProcesses(sessionId);
 });
 
+/**
+ * Run one request, retrying while Anthropic is unreachable (network or DNS
+ * down) until it answers or the turn is aborted. Pi's own retry policy is
+ * capped, so a short outage would otherwise fail the turn.
+ */
 export async function runClaudeRequest(input: RunClaudeInput): Promise<RunClaudeOutput> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await runClaudeRequestOnce(input);
+    } catch (error) {
+      if (!(error instanceof UpstreamUnreachableError) || input.signal?.aborted) throw error;
+      await sleep(Math.min(1_000 * 2 ** attempt, NETWORK_RETRY_MAX_DELAY_MS), undefined, { signal: input.signal });
+    }
+  }
+}
+
+async function runClaudeRequestOnce(input: RunClaudeInput): Promise<RunClaudeOutput> {
   input.signal?.throwIfAborted();
   const plan = launchPlan(input);
   const acquired = await acquireProcess(input, plan);
@@ -1432,7 +1472,7 @@ export async function runClaudeRequest(input: RunClaudeInput): Promise<RunClaude
     // A warm process can hold stale hidden state. If it failed before streaming
     // or reaching the API, nothing was shown or charged, so replay once on a fresh process.
     if (acquired.continuation && !acquired.worker.startedOutput && !input.signal?.aborted) {
-      return runClaudeRequest(input);
+      return runClaudeRequestOnce(input);
     }
     throw error;
   }

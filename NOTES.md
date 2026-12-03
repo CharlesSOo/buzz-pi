@@ -68,7 +68,7 @@ package docs require. Pi installs package dependencies with
 
 `vendor/pi-claude-code/` is
 [earendil-works/pi-claude-code](https://github.com/earendil-works/pi-claude-code)
-at `d5b5e04`, MIT (`vendor/pi-claude-code/LICENSE`). Two changes:
+at `d5b5e04`, MIT (`vendor/pi-claude-code/LICENSE`). Three changes:
 
 - `index.ts` is removed. It registers the provider as a `pi` extension;
   `durable.ts` registers it for Pi durable instead, as `claude-bridge` with a
@@ -78,6 +78,16 @@ at `d5b5e04`, MIT (`vendor/pi-claude-code/LICENSE`). Two changes:
   marked `// buzz-pi: parameter properties expanded`. Buzz runs packages on
   Node's type stripping, which removes types but does not transform syntax,
   and parameter properties need a transform.
+- Network outages are waited out (`claude-cli.ts`, marked `// buzz-pi:`).
+  When the relay can't reach Anthropic at all (DNS or connection failure,
+  error codes in `NETWORK_DOWN_CODES`), `runClaudeRequest` runs the request
+  again on a fresh process, backing off 1 s, 2 s, 4 s … up to 30 s, with no
+  attempt limit, until it gets through or the turn is aborted. Nothing reached
+  Pi or Anthropic, so the retry is safe. Buzz's Pi host gives Pi durable's
+  default retry policy (3 retries, 2/4/8 s) and ignores `retry` in
+  `settings.json` (`host.mjs`: `SETTINGS = { steeringMode: "all" }`), so
+  without this a ~15 s outage failed the turn with "Couldn't finish". Errors
+  Anthropic returns still go to Pi's own retry policy unchanged.
 
 `durable.ts` reuses pi-claude-code's `streamClaudeCode` as is (stream-json
 protocol, inert MCP tool inventory, turn relay returning tool calls to Pi).

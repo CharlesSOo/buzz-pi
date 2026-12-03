@@ -132,6 +132,14 @@ export function describeFailure(error: unknown): string {
   return text;
 }
 
+/** Node's error code for a failure, from the first inner error of an `AggregateError`. */
+function failureCode(error: unknown): string | undefined {
+  const code = (error as { code?: unknown } | null)?.code;
+  if (typeof code === "string") return code;
+  if (error instanceof AggregateError) return failureCode(error.errors[0]);
+  return undefined;
+}
+
 export class TurnRelay {
   capture: AnthropicCapture;
   used = false;
@@ -141,6 +149,8 @@ export class TurnRelay {
   failure?: string;
   /** The upstream request failed before Anthropic sent a response status. */
   upstreamFailed = false;
+  /** Node's error code for `upstreamFailed`, such as `ENOTFOUND`. */
+  upstreamFailureCode?: string;
   errorBody = Buffer.alloc(0);
   originalRequestBody?: Buffer;
   requestBody?: Buffer;
@@ -202,6 +212,7 @@ export class TurnRelay {
     this.requestId = undefined;
     this.failure = undefined;
     this.upstreamFailed = false;
+    this.upstreamFailureCode = undefined;
     this.errorBody = Buffer.alloc(0);
     this.originalRequestBody = undefined;
     this.requestBody = undefined;
@@ -353,6 +364,7 @@ export class TurnRelay {
     } catch (error) {
       this.failure = describeFailure(error);
       this.upstreamFailed = upstreamRequest !== undefined && this.status === undefined && !this.cancelled;
+      if (this.upstreamFailed) this.upstreamFailureCode = failureCode(error);
       if (!response.headersSent) response.writeHead(this.cancelled ? 499 : 502).end();
       else response.destroy();
     } finally {

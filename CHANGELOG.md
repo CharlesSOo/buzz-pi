@@ -1,5 +1,12 @@
 # Changelog
 
+## [Unreleased]
+
+- Wait out network outages: when Anthropic can't be reached (DNS or
+  connection failure), the bridge keeps retrying with backoff (up to 30 s
+  apart, no attempt limit) until it gets through or the turn is stopped,
+  instead of failing the turn after Pi's 3 retries.
+
 ## [0.1.0] - 2026-12-03
 
 First release, as Buzz Claude Bridge for Pi. Installed from git:
