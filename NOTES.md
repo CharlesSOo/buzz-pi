@@ -110,6 +110,31 @@ with a Max plan:
   provider `claude-bridge` loads from the object entry; the `git:` entry
   reports "Buzz loads only Pi packages in a local folder", as expected.
 
+## Install flow check
+
+With pi 1.7.0 and a clean `PI_CODING_AGENT_DIR`, on 2026-12-03, at
+`b6dde1d` (the commit `v0.1.0` adds only these notes to):
+
+- `pi install git:github.com/CharlesSOo/buzz-pi` cloned to
+  `<agent dir>/git/github.com/CharlesSOo/buzz-pi` and added the `git:`
+  entry; its `npm install` added nothing and the checkout stayed clean.
+- `/buzz-bridge setup` (run through `pi --mode rpc`) added
+  `{ "source": "<agent dir>/git/github.com/CharlesSOo/buzz-pi", "extensions": [] }`
+  and reported the claude.ai login; later runs, including in a fresh
+  process, reported "Already in" and left `settings.json` byte-identical.
+- With pi-claude-bridge also installed (`git:...@main`), `pi` starts with no
+  stderr output, registers a single `/buzz-bridge` command (`get_commands`,
+  before and after setup), `pi list` shows the local entry as "(filtered)",
+  and `pi --list-models claude-bridge` lists pi-claude-bridge's models, not
+  this package's three.
+- Buzz's `loadPackages` (buzz-app `6e1a64d`) on that `settings.json` loads
+  `claude-bridge` from the local entry; both `git:` entries report the
+  local-folder error.
+- `spike/run.mjs` run from the installed checkout: `load` no package errors,
+  three models, `checkAuth` oauth Max; `text` "Canberra", `done` in 1.5 s;
+  `tool` one `word_count` call returning `1005 words`, final answer reports
+  1005, `done` in 5.5 s. All exit 0.
+
 ## Open / untested
 
 - The end-to-end test in the Buzz desktop app on macOS (new Pi agent,
