@@ -1,0 +1,23 @@
+{
+  "name": "buzz-pi",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Claude bridge provider for Buzz Pi agents (Pi durable), via the logged-in Claude Code CLI",
+  "license": "MIT",
+  "repository": "github:CharlesSOo/buzz-pi",
+  "peerDependencies": {
+    "@earendil-works/pi-ai": "*",
+    "@earendil-works/pi-coding-agent": "*",
+    "@earendil-works/pi-durable": "*",
+    "@earendil-works/pi-schema": "*"
+  },
+  "pi": {
+    "extensions": [
+      "./extension.ts"
+    ],
+    "durable": [
+      "./durable.ts"
+    ]
+  }
+}
