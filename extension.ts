@@ -1,4 +1,4 @@
-// `pi` extension: the `/buzz-pi setup` command. It adds this checkout to
+// `pi` extension: the `/buzz-bridge setup` command. It adds this package to
 // `packages` in Pi's settings.json as a local folder, the only kind Buzz
 // loads, and checks the `claude` login. It registers no provider: the `pi`
 // CLI keeps using pi-claude-bridge for `claude-bridge`.
@@ -17,7 +17,7 @@ function agentDir() {
   return dir ? expandHome(dir) : join(homedir(), ".pi", "agent");
 }
 
-/** Adds this checkout to `packages`; false if it was there already. */
+/** Adds this package to `packages`; false if it was there already. */
 async function addToSettings(dir: string): Promise<boolean> {
   const file = join(dir, "settings.json");
   let settings: Record<string, unknown> = {};
@@ -36,20 +36,20 @@ async function addToSettings(dir: string): Promise<boolean> {
   // Object form with no extensions: Buzz loads `pi.durable` from it, while
   // `pi` loads nothing from it, so this command isn't registered twice.
   settings.packages = [...packages, { source: PACKAGE_DIR, extensions: [] }];
-  const part = `${file}.buzz-pi-${process.pid}`;
+  const part = `${file}.buzz-bridge-${process.pid}`;
   await writeFile(part, `${JSON.stringify(settings, null, 2)}\n`);
   await rename(part, file);
   return true;
 }
 
 export default function (pi: ExtensionAPI) {
-  pi.registerCommand("buzz-pi", {
-    description: "Set up the Claude bridge provider for Buzz Pi agents (/buzz-pi setup)",
+  pi.registerCommand("buzz-bridge", {
+    description: "Set up the Claude bridge provider for Buzz Pi agents (/buzz-bridge setup)",
     getArgumentCompletions: (prefix) =>
       "setup".startsWith(prefix) ? [{ value: "setup", label: "setup" }] : null,
     handler: async (args, ctx) => {
       if (!["", "setup"].includes(args.trim())) {
-        ctx.ui.notify("Usage: /buzz-pi setup", "warning");
+        ctx.ui.notify("Usage: /buzz-bridge setup", "warning");
         return;
       }
       const dir = agentDir();

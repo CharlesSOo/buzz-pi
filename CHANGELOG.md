@@ -1,0 +1,12 @@
+# Changelog
+
+## [0.1.0] - 2026-12-03
+
+First release on npm as `pi-buzz-claude-bridge`.
+
+- `claude-bridge` provider for Buzz Pi agents (Pi durable), running Claude
+  through the logged-in `claude` CLI on a Claude Pro/Max subscription.
+  Models: Opus 5.5, Sonnet 5.5, Haiku 5.5.
+- `/buzz-bridge setup` in `pi`: adds the installed package to `packages` in
+  `~/.pi/agent/settings.json` as a local folder, which is what Buzz loads, and
+  checks the `claude` login.

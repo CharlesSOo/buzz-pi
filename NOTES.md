@@ -1,4 +1,6 @@
-# Notes
+# Notes: Buzz Claude Bridge for Pi
+
+npm package `pi-buzz-claude-bridge`, repo `CharlesSOo/buzz-pi`.
 
 Citations are to [block/buzz-app](https://github.com/block/buzz-app) at
 `6e1a64dfb0896ff482a9942e1dc2456c2b6defd7`, where Buzz's Pi host lives
@@ -35,27 +37,37 @@ to Buzz.
 
 ## Install path chosen
 
-Since Buzz loads only local folders, `pi install git:...` alone is not
-enough. The package also ships a `pi` extension (`extension.ts`, in
-`pi.extensions`) with one command, `/buzz-pi setup`, which:
+Since Buzz loads only local folders, `pi install npm:pi-buzz-claude-bridge`
+alone is not enough. The package also ships a `pi` extension
+(`extension.ts`, in `pi.extensions`) with one command, `/buzz-bridge setup`,
+which:
 
-1. Adds the installed checkout's absolute path to `packages` in
-   `settings.json` (same folder rule as Buzz), as
-   `{ "source": "<path>", "extensions": [] }`. Idempotent: an existing entry
-   resolving to the same folder is left alone. The rest of the file is kept;
-   it's written to a temporary file and renamed into place. An unreadable or
-   invalid file is reported and not overwritten.
+1. Adds the installed package's absolute path (its own folder, from
+   `import.meta.url`) to `packages` in `settings.json` (same folder rule as
+   Buzz), as `{ "source": "<path>", "extensions": [] }`. For an npm install
+   that is `<agent dir>/npm/node_modules/pi-buzz-claude-bridge`; for a git
+   install, the checkout. Idempotent: an existing entry resolving to the same
+   folder is left alone. The rest of the file is kept; it's written to a
+   temporary file and renamed into place. An unreadable or invalid file is
+   reported and not overwritten.
 2. Runs `claude auth status` and warns unless `authMethod` is `claude.ai`.
 3. Tells the user to restart Buzz.
 
 The object form with `"extensions": []` makes `pi` load nothing from the
-local entry (Pi's package filters), so `/buzz-pi` is registered once, by the
-`git:` entry, while Buzz reads `source` and loads `pi.durable`. The extension
-registers no provider, so it never collides with pi-claude-bridge's
-`claude-bridge` in the `pi` CLI.
+local entry (Pi's package filters), so `/buzz-bridge` is registered once, by
+the `npm:` (or `git:`) entry, while Buzz reads `source` and loads
+`pi.durable`. The extension registers no provider, so it never collides with
+pi-claude-bridge's `claude-bridge` in the `pi` CLI.
 
-`pi update git:github.com/CharlesSOo/buzz-pi` updates the same checkout in
-place, so the local entry keeps working.
+`pi update` reinstalls into the same folder (Pi's managed npm path is
+`<agent dir>/npm/node_modules/<name>`; git updates the checkout in place), so
+the local entry keeps working.
+
+The `@earendil-works/*` imports are `peerDependencies` with `"*"`, as Pi's
+package docs require. Pi installs packages with `--legacy-peer-deps`, so
+`pi install` adds no dependencies (verified: "added 1 package"). Marking them
+optional in `peerDependenciesMeta` would change nothing for `pi install`, so
+they are not.
 
 ## Vendoring
 
@@ -79,7 +91,7 @@ protocol, inert MCP tool inventory, turn relay returning tool calls to Pi).
 
 Without a `pi.extensions` list, `pi` falls back to loading the package folder
 itself as an extension and fails to start. The original pi-bridge-buzz used
-an empty list for this; buzz-pi lists `./extension.ts`.
+an empty list for this; this package lists `./extension.ts`.
 
 ## Spike checks
 
@@ -105,23 +117,26 @@ with a Max plan:
 
 ## Install flow check
 
-With pi 1.5.2 and a clean `PI_CODING_AGENT_DIR`:
+With pi 1.7.0 and a clean `PI_CODING_AGENT_DIR`, on 2026-12-03, from the
+`npm pack` tarball of 0.1.0
+(`pi install npm:pi-buzz-claude-bridge@file:<tarball>`):
 
-- `pi install git:github.com/CharlesSOo/buzz-pi` clones to
-  `<agent dir>/git/github.com/CharlesSOo/buzz-pi` and adds the `git:` entry.
-  Its `npm install` adds nothing (no dependencies; peers are not installed)
-  but writes a `package-lock.json`, which `.gitignore` covers.
-- `/buzz-pi setup` (run through `pi --mode rpc`) added
-  `{ "source": "<checkout>", "extensions": [] }` and reported the
-  claude.ai login; a second run reported "Already in" and changed nothing.
-  Other keys in `settings.json` were kept.
-- After setup, `pi` registers a single `/buzz-pi` command (`get_commands`),
-  and `pi list` shows the local entry as "(filtered)".
-- With pi-claude-bridge also installed, `pi` starts with no warnings,
-  `pi --list-models claude-bridge` lists pi-claude-bridge's models (not
-  buzz-pi's three), and `pi -p --provider claude-bridge` answers.
-- Buzz's `loadPackages` on that `settings.json` loads `claude-bridge` from
-  the local entry; both `git:` entries report the local-folder error.
+- `pi install` put the package at
+  `<agent dir>/npm/node_modules/pi-buzz-claude-bridge` and added the `npm:`
+  entry; npm added 1 package (no peers).
+- `/buzz-bridge setup` (run through `pi --mode rpc`) added
+  `{ "source": "<agent dir>/npm/node_modules/pi-buzz-claude-bridge", "extensions": [] }`
+  and reported the claude.ai login; later runs reported "Already in" and left
+  `settings.json` byte-identical.
+- With pi-claude-bridge also installed (`git:...@main`), `pi` starts with no
+  stderr output, registers a single `/buzz-bridge` command (`get_commands`,
+  before and after setup and in a fresh process), `pi list` shows the local
+  entry as "(filtered)", and `pi --list-models claude-bridge` lists
+  pi-claude-bridge's models, not this package's three.
+- Buzz's `loadPackages` (buzz-app `6e1a64d`) on that `settings.json` loads
+  `claude-bridge` from the local entry; the `npm:` and `git:` entries report
+  the local-folder error. `spike/run.mjs load|text|tool` run from the
+  installed folder gave the same results as the spike checks above.
 
 ## Open / untested
 
@@ -129,6 +144,6 @@ With pi 1.5.2 and a clean `PI_CODING_AGENT_DIR`:
   Provider "Claude bridge" and "From Pi settings").
 - Interrupts, many concurrent agents, long threads and compaction.
 - Protected Pi agents: Buzz refuses to start them while any user package
-  loads (`host.mjs:1303-1307`). Not specific to buzz-pi.
+  loads (`host.mjs:1303-1307`). Not specific to this package.
 - The model list is static; new Claude models need a release.
 - Windows: the spike's deps path follows Buzz's, but nothing was run there.
