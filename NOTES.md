@@ -103,6 +103,26 @@ with a Max plan:
   provider `claude-bridge` loads from the object entry; the `git:` entry
   reports "Buzz loads only Pi packages in a local folder", as expected.
 
+## Install flow check
+
+With pi 1.5.2 and a clean `PI_CODING_AGENT_DIR`:
+
+- `pi install git:github.com/CharlesSOo/buzz-pi` clones to
+  `<agent dir>/git/github.com/CharlesSOo/buzz-pi` and adds the `git:` entry.
+  Its `npm install` adds nothing (no dependencies; peers are not installed)
+  but writes a `package-lock.json`, which `.gitignore` covers.
+- `/buzz-pi setup` (run through `pi --mode rpc`) added
+  `{ "source": "<checkout>", "extensions": [] }` and reported the
+  claude.ai login; a second run reported "Already in" and changed nothing.
+  Other keys in `settings.json` were kept.
+- After setup, `pi` registers a single `/buzz-pi` command (`get_commands`),
+  and `pi list` shows the local entry as "(filtered)".
+- With pi-claude-bridge also installed, `pi` starts with no warnings,
+  `pi --list-models claude-bridge` lists pi-claude-bridge's models (not
+  buzz-pi's three), and `pi -p --provider claude-bridge` answers.
+- Buzz's `loadPackages` on that `settings.json` loads `claude-bridge` from
+  the local entry; both `git:` entries report the local-folder error.
+
 ## Open / untested
 
 - The end-to-end test in the Buzz desktop app on macOS (new Pi agent,
