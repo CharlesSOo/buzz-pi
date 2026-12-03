@@ -31,7 +31,7 @@ Details, source citations and test results: [NOTES.md](NOTES.md).
 ## Install
 
 ```sh
-pi install npm:pi-buzz-claude-bridge
+pi install git:github.com/CharlesSOo/buzz-pi
 ```
 
 Then, in `pi`:
@@ -40,16 +40,12 @@ Then, in `pi`:
 /buzz-bridge setup
 ```
 
-This adds the installed package to `packages` in `~/.pi/agent/settings.json`
+This adds the installed checkout to `packages` in `~/.pi/agent/settings.json`
 as a local folder, which is what Buzz loads, and checks your `claude` login.
 It's safe to run again. Then quit Buzz and open it again.
 
-To install from git instead: `pi install git:github.com/CharlesSOo/buzz-pi`,
-then `/buzz-bridge setup` as above. Use one or the other, not both.
-
-If you used the older `pi-bridge-buzz` package or a `/buzz-pi setup` entry
-from a git install, remove its entry from `packages`: each adds
-`claude-bridge`.
+If you used the older `pi-bridge-buzz` package, remove its entry from
+`packages`: both add `claude-bridge`.
 
 ## Use it in Buzz
 
@@ -60,16 +56,15 @@ from a git install, remove its entry from `packages`: each adds
 ## Update
 
 ```sh
-pi update npm:pi-buzz-claude-bridge
+pi update git:github.com/CharlesSOo/buzz-pi
 ```
 
 Then restart Buzz. Buzz loads packages only when it starts. The update stays
-in the same folder, so the local entry keeps working.
+in the same checkout, so the local entry keeps working.
 
-To uninstall, remove the
-`{ "source": ".../pi-buzz-claude-bridge", "extensions": [] }` entry from
-`packages` in `~/.pi/agent/settings.json`, then
-`pi remove npm:pi-buzz-claude-bridge`.
+To uninstall, remove the `{ "source": ".../buzz-pi", "extensions": [] }`
+entry from `packages` in `~/.pi/agent/settings.json`, then
+`pi remove git:github.com/CharlesSOo/buzz-pi`.
 
 ## Known limits
 
@@ -78,7 +73,7 @@ To uninstall, remove the
 - Turns count against your Claude subscription's usage limits.
 - The model list is fixed (Opus 5.5, Sonnet 5.5, Haiku 5.5).
 - Buzz logs "Buzz loads only Pi packages in a local folder" for the
-  `npm:` (or `git:`) entry `pi install` adds. That's expected: Buzz uses the
+  `git:` entry `pi install` adds. That's expected: Buzz uses the
   local entry `/buzz-bridge setup` adds.
 - Protected Pi agents refuse to start while any user package is loaded.
 

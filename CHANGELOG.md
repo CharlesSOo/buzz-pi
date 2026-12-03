@@ -2,7 +2,8 @@
 
 ## [0.1.0] - 2026-12-03
 
-First release on npm as `pi-buzz-claude-bridge`.
+First release, as Buzz Claude Bridge for Pi. Installed from git:
+`pi install git:github.com/CharlesSOo/buzz-pi`.
 
 - `claude-bridge` provider for Buzz Pi agents (Pi durable), running Claude
   through the logged-in `claude` CLI on a Claude Pro/Max subscription.

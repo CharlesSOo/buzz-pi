@@ -1,10 +1,10 @@
 {
   "name": "pi-buzz-claude-bridge",
   "version": "0.1.0",
+  "private": true,
   "type": "module",
   "description": "Buzz Claude Bridge for Pi: run Claude in Buzz Pi agents on your Claude Pro/Max subscription via the logged-in Claude Code CLI",
   "keywords": [
-    "pi-package",
     "buzz",
     "claude",
     "pi-claude-bridge",
