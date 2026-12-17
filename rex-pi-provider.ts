@@ -94,7 +94,7 @@ async function rex(args: string[]): Promise<string> {
   });
 }
 
-function hash(text: string): string {
+export function hash(text: string): string {
   return createHash("sha256").update(text).digest("hex");
 }
 
@@ -104,7 +104,7 @@ function piSessionOf(sessionId: string): string {
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-8${h.slice(17, 20)}-${h.slice(20, 32)}`;
 }
 
-function textOf(content: unknown): string {
+export function textOf(content: unknown): string {
   if (typeof content === "string") return content;
   if (!Array.isArray(content)) return "";
   return content
@@ -113,13 +113,13 @@ function textOf(content: unknown): string {
     .join("\n");
 }
 
-function clip(text: string, max: number): string {
+export function clip(text: string, max: number): string {
   const flat = text.trim();
   return flat.length > max ? `${flat.slice(0, max - 1)}…` : flat;
 }
 
 /** A short title for a Buzz turn: its watch/interest, its channel, or its first line. */
-function titleOf(text: string): string {
+export function titleOf(text: string): string {
   const interest = /<interest id="([^"]+)"/.exec(text)?.[1];
   const event = /"content":"((?:[^"\\]|\\.)*)"/.exec(text)?.[1];
   const channel = /^Channel: (.+)$/m.exec(text)?.[1];

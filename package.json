@@ -24,6 +24,7 @@
     "extension.ts",
     "rex-pi.ts",
     "rex-pi-provider.ts",
+    "rex-view.ts",
     "vendor/",
     "LICENSE",
     "README.md",
