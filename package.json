@@ -1,14 +1,15 @@
 {
   "name": "pi-buzz-claude-bridge",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
-  "description": "Buzz Claude Bridge for Pi: run Claude in Buzz Pi agents on your Claude Pro/Max subscription via the logged-in Claude Code CLI",
+  "description": "Buzz Claude Bridge for Pi: run Claude in Buzz Pi agents on your Claude Pro/Max subscription via the logged-in Claude Code CLI, or hand Buzz threads to an interactive pi in Rex",
   "keywords": [
     "buzz",
     "claude",
     "pi-claude-bridge",
-    "pi-durable"
+    "pi-durable",
+    "rex"
   ],
   "license": "MIT",
   "author": "Charles <m@charles.so>",
@@ -21,6 +22,8 @@
   "files": [
     "durable.ts",
     "extension.ts",
+    "rex-pi.ts",
+    "rex-pi-provider.ts",
     "vendor/",
     "LICENSE",
     "README.md",

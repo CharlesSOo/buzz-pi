@@ -1,7 +1,11 @@
 # Changelog
 
-## [Unreleased]
+## [0.2.0] - 2026-12-17
 
+- `rex-pi` provider ("pi in Rex", model `pi`): each Buzz thread is handed
+  to its own interactive `pi` in a Rex session (`rex-pi.ts`, loaded with
+  `pi -e` from the installed package); the pi's final answer is posted as
+  the agent's reply. Check: `spike/rex-pi.mjs`.
 - Wait out network outages: when Anthropic can't be reached (DNS or
   connection failure), the bridge keeps retrying with backoff (up to 30 s
   apart, no attempt limit) until it gets through or the turn is stopped,

@@ -145,6 +145,41 @@ With pi 1.7.0 and a clean `PI_CODING_AGENT_DIR`, on 2026-12-03, at
   `tool` one `word_count` call returning `1005 words`, final answer reports
   1005, `done` in 5.5 s. All exit 0.
 
+## Pi in Rex (`rex-pi`)
+
+- Files: `rex-pi-provider.ts` (the provider and the `buzz-rex`
+  `beforeProviderRequest` hook, both returned by `durable.ts`) and
+  `rex-pi.ts` (a `pi` extension, loaded only by the Rex pi with `pi -e`;
+  it isn't in `pi.extensions`, so the `pi` CLI never loads it).
+- The provider API doesn't carry the conversation's cwd or agent name; the
+  hook reads them from the conversation's `AgentDoc` (cwd, and the name in
+  "You are <name> (pubkey" of the instructions) and passes them as the
+  payload. It returns nothing for other providers, so `claude-bridge` is
+  untouched.
+- The Rex pi is started with `rex new <label> -c <cwd> --env
+  PI_REX_SOCKET=<sock> --keep-open -- pi -e <dir of rex-pi-provider.ts>/rex-pi.ts
+  --session-id <id>`. The extension path comes from `import.meta.url`, so it
+  follows wherever the package is installed. The pi session id is derived
+  from Pi's provider session id, so a replaced Rex session resumes it.
+- Buzz publishes only what `buzz_send` posts, so the answer is returned as a
+  `buzz_send` tool call with `final: true`; the next request (with its tool
+  result) ends the turn with a short text.
+- A repeated turn (a retry or a host restart) reuses the same prompt id, and
+  `rex-pi.ts` answers it once.
+- Overrides for tests: `PI_BUZZ_REX_DIR` (state), `PI_BUZZ_REX_BIN` (rex),
+  `PI_BUZZ_REX_PI` (pi).
+- Check, 2026-12-17, `node spike/rex-pi.mjs` against Buzz's host
+  (`host-7b737d6782faa7c4.mjs`, deps `bce30b4b82417ace`), Rex pi on
+  `claude-bridge/claude-haiku-5-5`: `loadPackages` gives providers
+  `claude-bridge` and `rex-pi`, extension `buzz-rex`, no errors; the first
+  turn posted `{"text":"pong","final":true}` (4.5 s); the follow-up reused
+  the Rex session and posted "pong again" (1.4 s); after the Rex session was
+  killed, the next turn opened a new one that resumed the context ("pong
+  again", 4.2 s). Rex session cleaned up, `errors.log` empty.
+  `spike/run.mjs load` and `text` still pass for `claude-bridge`, and `pi`
+  with this package in `packages` lists no `rex-pi` models and still has
+  `/buzz-bridge`.
+
 ## Open / untested
 
 - The end-to-end test in the Buzz desktop app on macOS (new Pi agent,
@@ -154,3 +189,5 @@ With pi 1.7.0 and a clean `PI_CODING_AGENT_DIR`, on 2026-12-03, at
   loads (`host.mjs:1303-1307`). Not specific to this package.
 - The model list is static; new Claude models need a release.
 - Windows: the spike's deps path follows Buzz's, but nothing was run there.
+- `rex-pi` in the Buzz desktop app, with several threads at once, and
+  interrupts while the Rex pi is working.
