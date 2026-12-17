@@ -270,8 +270,9 @@ function streamRexPi(model: Model<any>, context: TranscriptContext, options?: Si
       const messages: any[] = [...(context.messages ?? [])];
       const last = messages.findLast((message) => message?.role !== "system");
       if (last?.role === "toolResult") {
-        // The reply this provider asked Buzz to post has been posted (or failed).
-        text(last.isError ? `${SEND_TOOL} failed: ${clip(textOf(last.content), 500)}` : "Posted the Rex pi's reply.");
+        // The reply this provider asked Buzz to post has been posted, or the turn fails so the drop is visible.
+        if (last.isError) throw new Error(`${SEND_TOOL} rejected the Rex pi's reply: ${clip(textOf(last.content), 500)}`);
+        text("Posted the Rex pi's reply.");
       } else {
         // The Buzz turn: every user message since the last answer.
         let start = messages.length;
@@ -310,7 +311,8 @@ function streamRexPi(model: Model<any>, context: TranscriptContext, options?: Si
             type: "toolCall" as const,
             id: `rexpi_${hash(`${sessionId}:${start}:${Date.now()}`).slice(0, 20)}`,
             name: SEND_TOOL,
-            arguments: { text: reply, final: true },
+            // "everyone": a normal reply for the people in the thread the turn came from.
+            arguments: { text: reply, audience: "everyone", final: true },
           };
           output.content.push(toolCall);
           const contentIndex = output.content.length - 1;
