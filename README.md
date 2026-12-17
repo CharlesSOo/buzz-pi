@@ -93,6 +93,21 @@ Limits:
 - State is kept in `~/.local/state/pi-buzz-rex/` (`sessions.json`,
   `errors.log`).
 
+## Rex view
+
+With any provider, the package also shows each Buzz agent conversation
+live in Rex, read-only: on a conversation's first incoming message it opens
+a Rex session `<Agent>: <thread title>` (`tail -F` of a log) and writes the
+incoming messages, the agent's thinking and text, and each tool call with a
+short args summary and its result, in pi-like colours. Follow-ups reuse the
+session; if you closed it, the next message opens it again.
+
+It never changes what the agent does or sends: its hooks return nothing and
+do all their work in the background, with Rex calls time-limited and errors
+logged to `~/.local/state/pi-buzz-rex/errors.log`. If Rex isn't running, the
+view is skipped. Logs: `~/.local/state/pi-buzz-rex/view/`, sessions:
+`views.json`. Check: `node spike/rex-view.mjs`.
+
 ## Update
 
 ```sh
