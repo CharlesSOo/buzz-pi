@@ -8,12 +8,14 @@
 // provider id of its own with a static model list, as Buzz requires.
 //
 // It also registers `rex-pi` ("pi in Rex", ./rex-pi-provider.ts) and the
-// hook that provider needs.
+// hook that provider needs, and the read-only Rex view of each conversation
+// (./rex-view.ts).
 import { createProvider, type Model } from "@earendil-works/pi-ai";
 import { getClaudeStatus } from "./vendor/pi-claude-code/claude-cli.ts";
 import { API_ID, modelFromDiscovery } from "./vendor/pi-claude-code/model-catalog.ts";
 import { streamClaudeCode } from "./vendor/pi-claude-code/stream.ts";
 import { rexPiExtension, rexPiProvider } from "./rex-pi-provider.ts";
+import { rexViewExtension } from "./rex-view.ts";
 
 const PROVIDER_ID = "claude-bridge";
 const BASE_URL = "process://claude-code";
@@ -42,7 +44,7 @@ const models: Model<typeof API_ID>[] = ROUTES.map((route) => ({
 }));
 
 export default () => ({
-  extensions: [rexPiExtension],
+  extensions: [rexPiExtension, rexViewExtension],
   providers: [
     createProvider({
       id: PROVIDER_ID,
