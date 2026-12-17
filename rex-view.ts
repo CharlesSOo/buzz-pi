@@ -289,7 +289,10 @@ function afterTool(call: any, result: any, api: any) {
     const bg = result?.isError ? TOOL_ERROR_BG : TOOL_OK_BG;
     const indent = call?.parent ? "  " : "";
     const header = `${BOLD}${call?.name}${RESET} ${argsSummary(call?.name ?? "", call?.arguments)}`;
-    write(String(api.conversationId), [indent + box(bg, header), ...shownLines.filter(Boolean).map((line) => indent + box(bg, `${DIM}${line}`))]);
+    const conversationId = String(api.conversationId);
+    write(conversationId, [indent + box(bg, header), ...shownLines.filter(Boolean).map((line) => indent + box(bg, `${DIM}${line}`))]);
+    // Buzz ends the turn on a successful final `buzz_send`, without another model response.
+    if (call?.name === "buzz_send" && call.arguments?.final === true && !result?.isError) scheduleClose(conversationId);
   });
 }
 
