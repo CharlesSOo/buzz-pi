@@ -53,6 +53,46 @@ If you used the older `pi-bridge-buzz` package, remove its entry from
 **Claude bridge**, then choose a model (Opus, Sonnet or Haiku). Or pick
 **From Pi settings** if your Pi `defaultProvider` is `claude-bridge`.
 
+## Pi in Rex
+
+The package also adds a second provider, **pi in Rex** (`rex-pi`), model
+**pi**. A Buzz Pi agent on it does its work in a real, interactive `pi`
+running in a Rex session, one per Buzz thread. You can
+watch it and type into it like any `pi`.
+
+How a turn goes:
+
+1. A Buzz message reaches the agent. The provider finds the thread's Rex pi,
+   or starts one: `rex new '<Agent>: <thread title>' -c <agent cwd> -- pi -e <package>/rex-pi.ts --session-id <id>`.
+2. The Buzz turn goes to that pi as a user message, over a unix socket that
+   `rex-pi.ts` opens.
+3. When that pi's run settles, its last answer is posted in the thread as the
+   agent's reply (a final `buzz_send`). If the pi answers `NO_REPLY` (or
+   nothing), nothing is posted.
+
+Follow-ups in the same thread go to the same Rex pi. If you close its Rex
+session, the next message opens a new one that resumes the same pi session,
+so the context is kept.
+
+Requirements: Rex installed and running, and `pi` and `rex` on Buzz's
+`PATH`. The Rex pi uses your normal `pi` defaults (provider, model,
+extensions). If Rex isn't running, the turn fails with the error.
+
+To use it: edit the agent → Harness **Pi** → Provider **pi in Rex**, model
+**pi**. Setup is the same `/buzz-bridge setup` as above; the `claude` login
+isn't needed for it.
+
+Limits:
+
+- The Rex pi has its own tools (bash, read, edit, …), not Buzz's: it can't
+  post progress, read other channels or attach files. Only its final answer
+  is posted.
+- What you type into the Rex pi yourself is posted only if it shapes the
+  final answer of a run a Buzz message started.
+- Buzz shows the turn as one long model call while the Rex pi works.
+- State is kept in `~/.local/state/pi-buzz-rex/` (`sessions.json`,
+  `errors.log`).
+
 ## Update
 
 ```sh
@@ -68,7 +108,7 @@ entry from `packages` in `~/.pi/agent/settings.json`, then
 
 ## Known limits
 
-- Experimental. Text turns and tool round trips are verified against Buzz's
+- Experimental. Claude bridge text turns and tool round trips are verified against Buzz's
   Pi host; interrupts, many concurrent agents and long threads are untested.
 - Turns count against your Claude subscription's usage limits.
 - The model list is fixed (Opus 5.5, Sonnet 5.5, Haiku 5.5).
