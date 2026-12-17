@@ -2,10 +2,11 @@
 // Rex. It never changes what the agent does or sends: its hooks return
 // nothing, don't wait on anything, and swallow their errors.
 //
-// Each conversation is written, with pi-like colours, to a log file that a
-// Rex session (`<Agent>: <thread title>`) shows with `tail -F`. The session is
-// opened on the conversation's first incoming message and, if it was closed,
-// again on the next one. If Rex is down, only the log file is written.
+// Each conversation is written, with pi-like colours, to a log file that a tab
+// (`<Agent>: <thread title>`) in the Rex session "Buzz agent sessions" shows
+// with `tail -F`. The tab opens on an incoming message and closes a minute
+// after the agent's turn ends; the next message reopens it on the same log.
+// If Rex is down, only the log file is written.
 import { execFile } from "node:child_process";
 import { appendFile, mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
@@ -20,9 +21,12 @@ const ERROR_LOG = join(STATE_DIR, "errors.log");
 const REX = process.env.PI_BUZZ_REX_BIN || "rex";
 const REX_TIMEOUT_MS = 5_000;
 const AGENT_NAME_MS = 3_000;
+const VIEW_SESSION_LABEL = "Buzz agent sessions";
+/** Grace period between the end of a turn and closing its tab. */
+const CLOSE_AFTER_MS = Number(process.env.PI_BUZZ_REX_CLOSE_MS) || 60_000;
 
-/** One conversation's view: its log file and the Rex session showing it. */
-type View = { label: string; log: string; rexSession?: string };
+/** One conversation's view: its log file and the tab (window) showing it in the shared Rex session. */
+type View = { label: string; log: string; rexSession?: string; rexWindow?: string };
 
 const RESET = "\x1b[0m";
 const DIM = "\x1b[2m";
@@ -44,7 +48,8 @@ let saving: Promise<void> = Promise.resolve();
 const shown = new Map<string, Set<string>>();
 const writing = new Map<string, Promise<void>>();
 const agentNames = new Map<string, Promise<string>>();
-const opening = new Map<string, Promise<void>>();
+const closing = new Map<string, ReturnType<typeof setTimeout>>();
+let rexQueue: Promise<void> = Promise.resolve();
 
 function logError(where: string, error: unknown): void {
   const text = error instanceof Error ? error.message : String(error);
@@ -127,17 +132,35 @@ function write(conversationId: string, lines: string[]): void {
   );
 }
 
-/** Opens the conversation's Rex session if it has none, or its session was closed. */
-function ensureSession(conversationId: string, title: string, agentName: Promise<string>): Promise<void> {
-  const pending = opening.get(conversationId);
-  if (pending) return pending;
-  const job = (async () => {
+/** Runs Rex view work one job at a time, so two conversations never both create the shared session. */
+function queued(where: string, fn: () => Promise<void>): Promise<void> {
+  const job = rexQueue.then(fn).catch((error) => logError(where, error));
+  rexQueue = job;
+  return job;
+}
+
+/** The shared "Buzz agent sessions" Rex session's ID, if it exists. */
+async function findViewSession(): Promise<string | undefined> {
+  const listed = JSON.parse(await rex(["ls", "--json"]));
+  return listed.sessions?.find((session: any) => session.label === VIEW_SESSION_LABEL)?.session_id;
+}
+
+async function windowExists(session: string, windowId: string): Promise<boolean> {
+  try {
+    const listed = JSON.parse(await rex(["window", "ls", "-s", session, "--json"]));
+    return (listed.windows ?? []).some((window: any) => window.window_id === windowId);
+  } catch {
+    return false;
+  }
+}
+
+/** Opens the conversation's tab in "Buzz agent sessions" (creating the session if missing) unless it is open. */
+function ensureTab(conversationId: string, title: string, agentName: Promise<string>): Promise<void> {
+  cancelClose(conversationId);
+  return queued("tab", async () => {
     const map = await loadViews();
     let view = map[conversationId];
-    if (view?.rexSession) {
-      const ids = (await rex(["ls", "-q", "--short=false"])).split(/\s+/);
-      if (ids.includes(view.rexSession)) return;
-    }
+    if (view?.rexSession && view.rexWindow && (await windowExists(view.rexSession, view.rexWindow))) return;
     if (!view) {
       view = map[conversationId] = {
         label: `${await agentName}: ${title}`,
@@ -146,16 +169,42 @@ function ensureSession(conversationId: string, title: string, agentName: Promise
     }
     await mkdir(VIEW_DIR, { recursive: true });
     await appendFile(view.log, "");
-    const out = await rex(["new", view.label, "-c", homedir(), "--keep-open", "--", "tail", "-n", "+1", "-F", view.log]);
-    const id = out.trim().split(/\s+/).pop();
-    if (!id) throw new Error(`rex new printed no session id: ${out}`);
-    view.rexSession = id;
+    const command = ["--keep-open", "--json", "--", "tail", "-n", "+1", "-F", view.log];
+    const session = await findViewSession();
+    if (session) {
+      const out = JSON.parse(await rex(["window", "new", "-s", session, view.label, "-c", homedir(), "--focus=false", ...command]));
+      view.rexSession = session;
+      view.rexWindow = out.window_id;
+    } else {
+      const out = JSON.parse(await rex(["new", VIEW_SESSION_LABEL, "--window", view.label, "-c", homedir(), ...command]));
+      view.rexSession = out.session_id;
+      view.rexWindow = out.initial_windows?.[0]?.window_id;
+    }
+    if (!view.rexSession || !view.rexWindow) throw new Error("rex printed no session or window id");
     await saveViews();
-  })()
-    .catch((error) => logError("session", error))
-    .finally(() => opening.delete(conversationId));
-  opening.set(conversationId, job);
-  return job;
+  });
+}
+
+function cancelClose(conversationId: string): void {
+  clearTimeout(closing.get(conversationId));
+  closing.delete(conversationId);
+}
+
+/** After the turn ends, closes the conversation's tab once the grace period passes. The log stays. */
+function scheduleClose(conversationId: string): void {
+  cancelClose(conversationId);
+  const timer = setTimeout(() => {
+    closing.delete(conversationId);
+    queued("close", async () => {
+      const view = (await loadViews())[conversationId];
+      if (!view?.rexSession || !view.rexWindow) return;
+      if (await windowExists(view.rexSession, view.rexWindow)) await rex(["window", "close", "-s", view.rexSession, view.rexWindow]);
+      delete view.rexWindow;
+      await saveViews();
+    });
+  }, CLOSE_AFTER_MS);
+  timer.unref();
+  closing.set(conversationId, timer);
 }
 
 function time(): string {
@@ -208,7 +257,7 @@ function beforeRequest(request: { messages: readonly any[] }, api: any, context:
     for (const text of fresh) seen.add(hash(text));
     const agentName = agentNameOf(conversationId, api, context);
     for (const text of fresh) write(conversationId, incomingLines(text));
-    return ensureSession(conversationId, titleOf(fresh[0]), agentName);
+    return ensureTab(conversationId, titleOf(fresh[0]), agentName);
   });
 }
 
@@ -223,7 +272,11 @@ function afterResponse(message: any, api: any) {
     }
     if (message?.stopReason === "error" || message?.stopReason === "aborted")
       lines.push(fg(196, `✗ ${message.stopReason}: ${clip(String(message.errorMessage ?? ""), 400)}`));
-    if (lines.length > 1) write(String(api.conversationId), lines);
+    const conversationId = String(api.conversationId);
+    if (lines.length > 1) write(conversationId, lines);
+    // A response without tool calls ends the turn.
+    if (message?.stopReason === "toolUse") cancelClose(conversationId);
+    else scheduleClose(conversationId);
   });
 }
 

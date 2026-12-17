@@ -4,9 +4,10 @@
 // and without the view. A scripted provider makes the model deterministic: it
 // calls a stand-in `echo` tool, then a stand-in `buzz_send`. Checks: the
 // recorded tool calls and `buzz_send` output are identical either way, and
-// with the view a Rex session `<Agent>: <title>` opens, shows the turns, is
-// reused by the follow-up and reopened after it is closed. Needs Rex running;
-// its Rex session and the scratch state are removed at the end.
+// with the view a tab `<Agent>: <title>` opens in the Rex session "Buzz agent
+// sessions", shows the turns, closes after the turn (grace shortened to 3 s)
+// and reopens with the earlier turns on a follow-up. Needs Rex running; its
+// tabs and the scratch state are removed at the end.
 //
 //   node spike/rex-view.mjs
 //
@@ -41,6 +42,8 @@ const pkgDir = resolve(import.meta.dirname, "..");
 
 const scratch = mkdtempSync(join(tmpdir(), "buzz-pi-rex-view-spike-"));
 process.env.PI_BUZZ_REX_DIR = join(scratch, "state");
+const CLOSE_MS = 3000;
+process.env.PI_BUZZ_REX_CLOSE_MS = String(CLOSE_MS);
 writeFileSync(join(scratch, "settings.json"), JSON.stringify({ packages: [pkgDir] }));
 
 const { loadPackages } = await import(hostURL);
@@ -87,7 +90,13 @@ const turns = [
   '<context>\nChannel: DM (#test)\n</context>\n\n<buzz-event>\n{"id":"2","pubkey":"ab","display_name":"Tester","content":"and again","kind":9}\n</buzz-event>',
   '<context>\nChannel: DM (#test)\n</context>\n\n<buzz-event>\n{"id":"3","pubkey":"ab","display_name":"Tester","content":"after close","kind":9}\n</buzz-event>',
 ];
-const rexIds = () => execFileSync("rex", ["ls", "-q", "--short=false"], { encoding: "utf8" }).split(/\s+/);
+const VIEW_SESSION = "Buzz agent sessions";
+const viewSession = () => JSON.parse(execFileSync("rex", ["ls", "--json"], { encoding: "utf8" })).sessions.find((s) => s.label === VIEW_SESSION)?.session_id;
+const viewTabs = () => {
+  const session = viewSession();
+  return session ? JSON.parse(execFileSync("rex", ["window", "ls", "-s", session, "--json"], { encoding: "utf8" })).windows : [];
+};
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const views = () => { try { return JSON.parse(readFileSync(join(process.env.PI_BUZZ_REX_DIR, "views.json"), "utf8")); } catch { return {}; } };
 const settle = () => new Promise((r) => setTimeout(r, 1500));
 
@@ -112,16 +121,19 @@ async function run(withView) {
   if (withView) {
     await settle();
     const view = Object.values(views())[0];
-    console.log("Rex session:", view?.rexSession, JSON.stringify(view?.label), "exists:", rexIds().includes(view?.rexSession));
+    const tabs = viewTabs();
+    console.log("tab:", JSON.stringify(view?.label), "in", JSON.stringify(VIEW_SESSION), tabs.some((w) => w.window_id === view?.rexWindow && w.label === view.label));
+    console.log("--- Rex view screen ---\n" + execFileSync("rex", ["capture", "-s", view.rexSession, "-w", view.rexWindow, "--trim"], { encoding: "utf8" }));
+    await sleep(CLOSE_MS + 1500);
+    console.log("closed after turn:", !viewTabs().some((w) => w.window_id === view.rexWindow));
     statuses.push(await turn(turns[1]));
     await settle();
-    console.log("reused:", Object.values(views())[0].rexSession === view.rexSession);
-    console.log("--- Rex view screen ---\n" + execFileSync("rex", ["capture", "-s", view.rexSession, "--trim"], { encoding: "utf8" }));
-    execFileSync("rex", ["kill", view.rexSession]);
-    statuses.push(await turn(turns[2]));
-    await settle();
     const again = Object.values(views())[0];
-    console.log("reopened:", again.rexSession !== view.rexSession, "exists:", rexIds().includes(again.rexSession));
+    console.log("reopened on follow-up:", again.rexWindow !== view.rexWindow && viewTabs().some((w) => w.window_id === again.rexWindow && w.label === view.label));
+    console.log("--- reopened screen ---\n" + execFileSync("rex", ["capture", "-s", again.rexSession, "-w", again.rexWindow, "--trim"], { encoding: "utf8" }));
+    statuses.push(await turn(turns[2]));
+    await sleep(CLOSE_MS + 1500);
+    console.log("closed after last turn:", !viewTabs().some((w) => w.window_id === Object.values(views())[0].rexWindow));
   } else {
     statuses.push(await turn(turns[1]), await turn(turns[2]));
   }
@@ -135,7 +147,8 @@ try {
   console.log("with view:   ", JSON.stringify(withView));
   console.log("identical:", JSON.stringify(without) === JSON.stringify(withView));
 } finally {
-  for (const view of Object.values(views())) if (view.rexSession && rexIds().includes(view.rexSession)) execFileSync("rex", ["kill", view.rexSession]);
+  for (const view of Object.values(views()))
+    if (view.rexWindow && viewTabs().some((w) => w.window_id === view.rexWindow)) execFileSync("rex", ["window", "close", "-s", view.rexSession, view.rexWindow]);
   try {
     console.log("errors.log:\n" + readFileSync(join(process.env.PI_BUZZ_REX_DIR, "errors.log"), "utf8"));
   } catch {

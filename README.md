@@ -96,16 +96,18 @@ Limits:
 ## Rex view
 
 With any provider, the package also shows each Buzz agent conversation
-live in Rex, read-only: on a conversation's first incoming message it opens
-a Rex session `<Agent>: <thread title>` (`tail -F` of a log) and writes the
-incoming messages, the agent's thinking and text, and each tool call with a
-short args summary and its result, in pi-like colours. Follow-ups reuse the
-session; if you closed it, the next message opens it again.
+live in Rex, read-only: on an incoming message it opens a tab
+`<Agent>: <thread title>` (`tail -F` of a log) in the Rex session "Buzz agent
+sessions" (created if missing) and writes the incoming messages, the agent's
+thinking and text, and each tool call with a short args summary and its
+result, in pi-like colours. A minute after the agent's turn ends the tab
+closes; the next message reopens it on the same log, so earlier turns stay
+visible. The session itself is kept, even with no tabs.
 
 It never changes what the agent does or sends: its hooks return nothing and
 do all their work in the background, with Rex calls time-limited and errors
 logged to `~/.local/state/pi-buzz-rex/errors.log`. If Rex isn't running, the
-view is skipped. Logs: `~/.local/state/pi-buzz-rex/view/`, sessions:
+view is skipped. Logs: `~/.local/state/pi-buzz-rex/view/`, tabs:
 `views.json`. Check: `node spike/rex-view.mjs`.
 
 ## Update
