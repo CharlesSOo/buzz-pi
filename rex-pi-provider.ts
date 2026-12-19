@@ -33,6 +33,12 @@ const API_ID = "rex-pi";
 const BASE_URL = "process://rex-pi";
 const SEND_TOOL = "buzz_send";
 const NO_REPLY = "NO_REPLY";
+/** Buzz refuses `everyone` posts over a few sentences; longer replies go as `details`. */
+const EVERYONE_MAX_WORDS = 80;
+/** Buzz caps a `details` brief (its first paragraph) at 50 words; keep a margin for how it counts. */
+const BRIEF_MAX_WORDS = 45;
+/** Sends per turn: the first one plus one resend after Buzz refuses it. */
+const MAX_SENDS = 2;
 const STATE_DIR = process.env.PI_BUZZ_REX_DIR || join(homedir(), ".local", "state", "pi-buzz-rex");
 const MAP_FILE = join(STATE_DIR, "sessions.json");
 const ERROR_LOG = join(STATE_DIR, "errors.log");
@@ -116,6 +122,53 @@ function textOf(content: unknown): string {
 function clip(text: string, max: number): string {
   const flat = text.trim();
   return flat.length > max ? `${flat.slice(0, max - 1)}…` : flat;
+}
+
+const words = (text: string) => text.trim().split(/\s+/).filter(Boolean).length;
+
+/** The opening of `paragraph` in whole sentences of at most `max` words, or its first `max` words. */
+function briefOf(paragraph: string, max: number): string {
+  const flat = paragraph.replace(/\s+/g, " ").trim();
+  let brief = "";
+  for (const sentence of flat.split(/(?<=[.!?])\s+/)) {
+    const next = brief ? `${brief} ${sentence}` : sentence;
+    if (words(next) > max) break;
+    brief = next;
+  }
+  return brief || `${flat.split(" ").slice(0, max).join(" ")}…`;
+}
+
+/** `text` as a `details` post: a first paragraph of at most `max` words, then the rest. */
+export function asDetails(text: string, max = BRIEF_MAX_WORDS): string {
+  const body = text.trim();
+  const first = body.split(/\n\s*\n/)[0];
+  return words(first) <= max ? body : `${briefOf(first, max)}\n\n${body}`;
+}
+
+/** The `buzz_send` arguments for a Rex pi reply to the Buzz turn `turn`. */
+export function sendArgs(reply: string, turn: string): Record<string, unknown> {
+  const args: Record<string, unknown> = words(reply) > EVERYONE_MAX_WORDS
+    ? { text: asDetails(reply), audience: "details" }
+    : { text: reply, audience: "everyone" };
+  // Buzz names the thread to answer in ("pass `reply: "<id>"` to `send`"); a
+  // channel that wants top-level posts names none, and then `reply` is left out.
+  const thread = [...turn.matchAll(/pass `reply: "([0-9a-f]{64})"`/g)].at(-1)?.[1];
+  if (thread) args.reply = thread;
+  // The message that started the turn: the last Buzz event in it.
+  const request = [...turn.matchAll(/<buzz-event>\s*\{"id":"([0-9a-f]{64})"/g)].at(-1)?.[1];
+  if (request) args.request = request;
+  args.final = true;
+  return args;
+}
+
+/** The arguments to resend a reply Buzz refused with `error`, or undefined when a resend can't fix it. */
+export function resendArgs(args: Record<string, any>, error: string): Record<string, unknown> | undefined {
+  const text = String(args.text ?? "");
+  if (/too long for everyone/.test(error) && args.audience === "everyone")
+    return { ...args, text: asDetails(text), audience: "details" };
+  if (/The brief, the first paragraph, is \d+ words/.test(error) && args.audience === "details")
+    return { ...args, text: asDetails(text, 30) };
+  return undefined;
 }
 
 /** A short title for a Buzz turn: its watch/interest, its channel, or its first line. */
@@ -264,15 +317,45 @@ function streamRexPi(model: Model<any>, context: TranscriptContext, options?: Si
     stream.push({ type: "text_end", contentIndex, content: value, partial: output });
   };
 
+  const pushSend = (args: Record<string, unknown>, key: string) => {
+    const toolCall = {
+      type: "toolCall" as const,
+      id: `rexpi_${hash(`${key}:${Date.now()}`).slice(0, 20)}`,
+      name: SEND_TOOL,
+      arguments: args,
+    };
+    output.content.push(toolCall);
+    const contentIndex = output.content.length - 1;
+    stream.push({ type: "toolcall_start", contentIndex, partial: output });
+    stream.push({ type: "toolcall_end", contentIndex, toolCall, partial: output });
+    output.stopReason = "toolUse";
+  };
+
   void (async () => {
     try {
       stream.push({ type: "start", partial: output });
       const messages: any[] = [...(context.messages ?? [])];
       const last = messages.findLast((message) => message?.role !== "system");
       if (last?.role === "toolResult") {
-        // The reply this provider asked Buzz to post has been posted, or the turn fails so the drop is visible.
-        if (last.isError) throw new Error(`${SEND_TOOL} rejected the Rex pi's reply: ${clip(textOf(last.content), 500)}`);
-        text("Posted the Rex pi's reply.");
+        // The reply this provider asked Buzz to post has been posted. If Buzz refused it
+        // for its length, it is resent once in a form Buzz takes; otherwise the turn
+        // fails so the drop is visible.
+        if (!last.isError) text("Posted the Rex pi's reply.");
+        else {
+          const error = textOf(last.content);
+          let turnStart = messages.length;
+          while (turnStart > 0 && messages[turnStart - 1]?.role !== "user") turnStart--;
+          const sends = messages
+            .slice(turnStart)
+            .filter((message) => message?.role === "assistant")
+            .flatMap((message) => (Array.isArray(message.content) ? message.content : []))
+            .filter((part: any) => part?.type === "toolCall" && part.name === SEND_TOOL && String(part.id).startsWith("rexpi_"));
+          const previous = sends.at(-1)?.arguments;
+          const next = previous && sends.length < MAX_SENDS ? resendArgs(previous, error) : undefined;
+          if (!next) throw new Error(`${SEND_TOOL} rejected the Rex pi's reply: ${clip(error, 500)}`);
+          text(`${SEND_TOOL} refused the reply (${clip(error, 200)}); resending it as ${next.audience}.`);
+          pushSend(next, `${options?.sessionId}:resend:${sends.length}`);
+        }
       } else {
         // The Buzz turn: every user message since the last answer.
         let start = messages.length;
@@ -296,7 +379,9 @@ function streamRexPi(model: Model<any>, context: TranscriptContext, options?: Si
         );
         const prompt =
           `[Buzz message. Your final reply is posted to the Buzz thread as the agent's message; ` +
-          `reply exactly ${NO_REPLY} to post nothing.]\n\n${turn}`;
+          `reply exactly ${NO_REPLY} to post nothing. Keep it to a few sentences; if it must be longer, ` +
+          `make the first paragraph a standalone summary of at most ${BRIEF_MAX_WORDS} words. ` +
+          `Don't @mention people.]\n\n${turn}`;
         // The same turn asked again (a retry, a host restart) waits for the same answer.
         const answer = await ask(rexPi.socket, hash(`${sessionId}:${start}:${turn}`).slice(0, 24), prompt, options?.signal);
         const reply = answer.text.trim();
@@ -307,18 +392,7 @@ function streamRexPi(model: Model<any>, context: TranscriptContext, options?: Si
         else if (!canSend) text(reply);
         else {
           if (answer.aborted) text("The Rex pi's run was stopped; posting what it had.");
-          const toolCall = {
-            type: "toolCall" as const,
-            id: `rexpi_${hash(`${sessionId}:${start}:${Date.now()}`).slice(0, 20)}`,
-            name: SEND_TOOL,
-            // "everyone": a normal reply for the people in the thread the turn came from.
-            arguments: { text: reply, audience: "everyone", final: true },
-          };
-          output.content.push(toolCall);
-          const contentIndex = output.content.length - 1;
-          stream.push({ type: "toolcall_start", contentIndex, partial: output });
-          stream.push({ type: "toolcall_end", contentIndex, toolCall, partial: output });
-          output.stopReason = "toolUse";
+          pushSend(sendArgs(reply, turn), `${sessionId}:${start}`);
         }
       }
       stream.push({ type: "done", reason: output.stopReason as "stop" | "toolUse", message: output });

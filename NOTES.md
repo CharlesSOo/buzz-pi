@@ -164,6 +164,21 @@ With pi 1.7.0 and a clean `PI_CODING_AGENT_DIR`, on 2026-12-03, at
 - Buzz publishes only what `buzz_send` posts, so the answer is returned as a
   `buzz_send` tool call with `final: true`; the next request (with its tool
   result) ends the turn with a short text.
+- `buzz_send` requires `audience`. A reply of up to 80 words goes as
+  `everyone`; a longer one as `details`, whose first paragraph (the brief)
+  Buzz caps at 50 words, so a brief of at most 45 words is put on top when
+  the reply's own first paragraph is longer. The thread to answer comes from
+  the turn text (`pass \`reply: "<id>"\` to \`send\``) and is passed as
+  `reply`; the last `<buzz-event>` id is passed as `request`. A channel that
+  wants top-level posts names no reply id, so none is passed.
+- When Buzz refuses the reply as "too long for everyone" or for a brief over
+  50 words, it is resent once as `details` (shorter brief); any other refusal,
+  or a second one, fails the turn so the dropped reply is visible.
+- Check, 2026-12-19, same host and deps: `node spike/rex-pi-send.mjs` passes;
+  `node spike/rex-pi.mjs` with a stand-in `buzz_send` on Buzz's arguments
+  (refusing `everyone` over 40 words) posted "pong" with `reply` and
+  `request` from the turn, and a 60-word reply was refused as `everyone` and
+  resent as `details`. Rex session cleaned up, `errors.log` empty.
 - A repeated turn (a retry or a host restart) reuses the same prompt id, and
   `rex-pi.ts` answers it once.
 - Overrides for tests: `PI_BUZZ_REX_DIR` (state), `PI_BUZZ_REX_BIN` (rex),

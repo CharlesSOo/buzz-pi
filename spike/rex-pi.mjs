@@ -73,8 +73,13 @@ registry.install(
       defineTool({
         name: "buzz_send",
         description: "Post to the Buzz thread",
-        parameters: obj({ text: str(), final: opt(bool()) }),
+        // Buzz's own buzz_send arguments; it requires audience.
+        parameters: obj({ text: str(), audience: str(), reply: opt(str()), request: opt(str()), final: opt(bool()) }),
         async execute(args) {
+          // Buzz refuses long everyone posts; this stand-in refuses them sooner (40 words) to force a resend.
+          const n = args.text.trim().split(/\s+/).length;
+          if (args.audience === "everyone" && n > 40)
+            throw new Error(`This is ${n} words, too long for everyone: say it in a few sentences, or send it as details with a short brief.`);
           sent.push(args);
           return { output: [{ type: "text", text: "sent" }] };
         },
@@ -105,11 +110,20 @@ async function turn(text) {
 }
 
 try {
-  await turn("<context>\nChannel: #rex-test\n</context>\nReply with exactly the word: pong");
+  const thread = "a".repeat(64);
+  const event = "b".repeat(64);
+  await turn(
+    `<context>\nChannel: #rex-test\nIMPORTANT: For ordinary replies in this turn, pass \`reply: "${thread}"\` to \`send\` so the conversation stays threaded.\n</context>\n` +
+      `<buzz-event>\n{"id":"${event}","content":"pong please"}\n</buzz-event>\nReply with exactly the word: pong`,
+  );
+  console.log("threaded:", sent.at(-1)?.reply === thread && sent.at(-1)?.request === event, "audience:", sent.at(-1)?.audience);
   const first = rexPi();
   console.log("Rex session:", first.rexSession, first.label, "exists:", rexIds().includes(first.rexSession));
   await turn("What single word did you reply last time? Reply with that word, then 'again'.");
   console.log("same Rex session:", rexPi().rexSession === first.rexSession);
+  const before = sent.length;
+  await turn("Write exactly 60 words about the sea in one paragraph, as a reply to this message.");
+  console.log("long reply resent as details:", sent.length === before + 1 && sent.at(-1)?.audience === "details");
   console.log("--- Rex pi screen ---\n" + execFileSync("rex", ["capture", "-s", first.rexSession, "--trim"], { encoding: "utf8" }).split("\n").slice(-25).join("\n"));
   // Charles closes the tab: the next turn opens a new Rex session resuming the same pi session.
   execFileSync("rex", ["kill", first.rexSession]);

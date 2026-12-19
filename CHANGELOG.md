@@ -1,5 +1,14 @@
 # Changelog
 
+## [Unreleased]
+
+- `rex-pi`: replies reach the thread again. `buzz_send` is called with the
+  `audience` Buzz now requires (`everyone` up to 80 words, else `details`
+  with a brief of at most 45 words), with `reply` set to the thread Buzz
+  names in the turn and `request` to the message that started it. A reply
+  Buzz refuses for its length is resent once as `details`; any other refusal
+  fails the turn. Checks: `spike/rex-pi-send.mjs`, `spike/rex-pi.mjs`.
+
 ## [0.2.0] - 2026-12-17
 
 - `rex-pi` provider ("pi in Rex", model `pi`): each Buzz thread is handed
