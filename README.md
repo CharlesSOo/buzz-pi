@@ -42,6 +42,8 @@ Then, in `pi`:
 
 This adds the installed checkout to `packages` in `~/.pi/agent/settings.json`
 as a local folder, which is what Buzz loads, and checks your `claude` login.
+If your Pi settings name no default model, it sets Claude Opus 5.6 on
+`claude-bridge`; a default you chose is kept.
 It's safe to run again. Then quit Buzz and open it again.
 
 If you used the older `pi-bridge-buzz` package, remove its entry from
