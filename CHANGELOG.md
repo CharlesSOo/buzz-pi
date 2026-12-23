@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- `claude-bridge`: add Opus 5.6. Agents set to it, or using Pi settings with
+  `"defaultModel": "claude-opus-5-6"`, failed with "Pi has no model
+  claude-opus-5-6 from claude-bridge".
 - `rex-pi`: replies reach the thread again. `buzz_send` is called with the
   `audience` Buzz now requires (`everyone` up to 80 words, else `details`
   with a brief of at most 45 words), with `reply` set to the thread Buzz

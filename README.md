@@ -111,7 +111,7 @@ entry from `packages` in `~/.pi/agent/settings.json`, then
 - Experimental. Claude bridge text turns and tool round trips are verified against Buzz's
   Pi host; interrupts, many concurrent agents and long threads are untested.
 - Turns count against your Claude subscription's usage limits.
-- The model list is fixed (Opus 5.5, Sonnet 5.5, Haiku 5.5).
+- The model list is fixed (Opus 5.6, Opus 5.5, Sonnet 5.5, Haiku 5.5).
 - Buzz logs "Buzz loads only Pi packages in a local folder" for the
   `git:` entry `pi install` adds. That's expected: Buzz uses the
   local entry `/buzz-bridge setup` adds.

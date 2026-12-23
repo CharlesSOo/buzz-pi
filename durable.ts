@@ -21,6 +21,8 @@ const BASE_URL = "process://claude-code";
 // Claude Code CLI model routes, checked with `claude -p --model <id>`.
 const EFFORT = ["low", "medium", "high", "xhigh", "max"] as const;
 const ROUTES = [
+  // Not in Buzz's pi-ai 1.10.0 catalog: the context window comes from "1M context" here.
+  { value: "claude-opus-5-6", displayName: "Claude Opus 5.6", description: "Opus 5.6 · 1M context" },
   { value: "claude-opus-5-5", displayName: "Claude Opus 5.5", description: "Opus 5.5 · 1M context" },
   { value: "claude-sonnet-5-5", displayName: "Claude Sonnet 5.5", description: "Sonnet 5.5" },
   { value: "claude-haiku-5-5", displayName: "Claude Haiku 5.5", description: "Haiku 5.5" },
@@ -37,6 +39,7 @@ const models: Model<typeof API_ID>[] = ROUTES.map((route) => ({
   name: `${route.displayName} (subscription)`,
   provider: PROVIDER_ID,
   baseUrl: BASE_URL,
+  maxTokens: 128_000,
   // Billed to the subscription, not per token.
   cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
 }));
